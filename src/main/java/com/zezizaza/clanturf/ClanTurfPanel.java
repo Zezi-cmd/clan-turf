@@ -929,6 +929,21 @@ class ClanTurfPanel extends PluginPanel
 	}
 
 	/** Loads a native RuneLite icon by classpath path, falling back to a drawn pencil if it's missing. */
+	/** A share as "NN.N": rounds normally, but shows 99.9 until the board is truly full so 99.95% never reads 100.0. */
+	private static String formatShare(double claimed, double total)
+	{
+		if (total <= 0)
+		{
+			return "0.0";
+		}
+		double pct = claimed * 100.0 / total;
+		if (claimed < total)
+		{
+			pct = Math.min(pct, 99.9);
+		}
+		return String.format("%.1f", pct);
+	}
+
 	private static Icon loadIcon(String path)
 	{
 		BufferedImage img = ImageUtil.loadImageResource(ClanTurfPanel.class, path);
@@ -1192,7 +1207,7 @@ class ClanTurfPanel extends PluginPanel
 		}
 		String stake = stakeAsFraction
 				? stakeClaimed + " / " + stakeTotal
-				: String.format("%.1f", stakeTotal > 0 ? stakeClaimed * 100.0 / stakeTotal : 0.0) + "% Stake";
+				: formatShare(stakeClaimed, stakeTotal) + "% Stake";
 		// <nobr> keeps the whole "GE owners: X · NN% Stake" line on one row. Without it, a wider percent can
 		// wrap "Stake" to a second line, which changes the label's height and shoves the whole panel down until
 		// the percent narrows again - the random sidebar jump. One line always, even if a long name has to clip.
@@ -4793,8 +4808,7 @@ class ClanTurfPanel extends PluginPanel
 
 				// Rank + name (left), tiles + GE% (right), over a soft shadow for legibility.
 				String name = r.rank + ".  " + r.clan;
-				double gePct = totalTiles > 0 ? shownTiles * 100.0 / totalTiles : 0.0;
-				String stat = shownTiles + "  (" + String.format("%.1f", gePct) + "%)";
+				String stat = shownTiles + "  (" + formatShare(shownTiles, totalTiles) + "%)";
 
 				// Measure the stat first so the name can be clipped to whatever space is left, then ellipsized
 				// if it still doesn't fit - a long alliance name shortens to "..." on the bar rather than

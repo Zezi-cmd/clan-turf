@@ -269,16 +269,56 @@ class ClanTurfOverlay extends Overlay
 			}
 			else
 			{
+				// Edge filler fills where a claim touches it. A tile deeper inside a pocket has no claimed
+				// neighbor, so it fills only once every neighbor around it is claimed, filled, or wall -
+				// the pocket closes in from its edges as claims surround it.
+				Map<Long, String> fillerClan = new HashMap<>();
 				for (WorldPoint f : GrandExchangeArea.filler())
 				{
-					String c = claimedNeighbour(owner, f.getX(), f.getY());
+					String c = fillSource(owner, f.getX(), f.getY());
 					if (c != null)
 					{
-						border.put(key(f.getX(), f.getY()), c);
+						fillerClan.put(key(f.getX(), f.getY()), c);
 					}
 				}
+				// A filler tile also takes the color of a neighboring filler tile that filled from a claim, so a
+				// pocket fills from either side. One tile deep only, so a big pocket doesn't fill whole.
+				Map<Long, String> fromClaims = new HashMap<>(fillerClan);
+				for (WorldPoint f : GrandExchangeArea.filler())
+				{
+					long fk = key(f.getX(), f.getY());
+					if (fillerClan.containsKey(fk) || isCenterTile(f.getX(), f.getY()))
+					{
+						continue;
+					}
+					String c = neighbourClan(fromClaims, f.getX(), f.getY());
+					if (c != null)
+					{
+						fillerClan.put(fk, c);
+					}
+				}
+				boolean grew = true;
+				while (grew)
+				{
+					grew = false;
+					for (WorldPoint f : GrandExchangeArea.filler())
+					{
+						long fk = key(f.getX(), f.getY());
+						if (fillerClan.containsKey(fk) || isCenterTile(f.getX(), f.getY()))
+						{
+							continue;
+						}
+						String c = surroundingClan(owner, fillerClan, f.getX(), f.getY());
+						if (c != null)
+						{
+							fillerClan.put(fk, c);
+							grew = true;
+						}
+					}
+				}
+				border.putAll(fillerClan);
 				drawActiveFiller(graphics, wv, plane, playerLocation, border, owner, alpha, outline,
-						nowPre, activePre);
+						nowPre, activePre, fillerClan);
 			}
 			// The diagonal-wall gap slivers are always claim-triggered, regardless of the toggle, and only
 			// fill when BOTH the tiles they border are claimed.
@@ -545,7 +585,7 @@ class ClanTurfOverlay extends Overlay
 	 */
 	private void drawActiveFiller(Graphics2D graphics, WorldView wv, int plane, WorldPoint playerLocation,
 			Map<Long, String> border, Map<Long, String> owner, int alpha, boolean outline, long now,
-			Set<Long> activePre)
+			Set<Long> activePre, Map<Long, String> fillerClan)
 	{
 		// The four unreachable center tiles fill only once every tile in their ring is filled. Add them to
 		// the border map first so the surrounding tiles' outlines merge with them instead of drawing a line.
@@ -561,7 +601,11 @@ class ClanTurfOverlay extends Overlay
 		{
 			// filledNeighbour, not claimedNeighbour: a mirrored wall tile is its own claim in the owner
 			// map, so it fills in its own color even when none of its orthogonal neighbours are claimed.
-			String clan = filledNeighbour(owner, tile.getX(), tile.getY());
+			String clan = owner.get(key(tile.getX(), tile.getY()));
+			if (clan == null)
+			{
+				clan = fillerClan.get(key(tile.getX(), tile.getY()));
+			}
 			if (clan != null)
 			{
 				drawPreClaimTile(graphics, wv, plane, playerLocation, tile.getX(), tile.getY(), clan,
@@ -668,6 +712,20 @@ class ClanTurfOverlay extends Overlay
 			// so a triangle whose second edge is a booth still fills once that booth is filled.
 			String a = filledNeighbour(owner, gap.neighbourA[0], gap.neighbourA[1]);
 			String b = filledNeighbour(owner, gap.neighbourB[0], gap.neighbourB[1]);
+			// An unwalkable filler tile on one edge can't be claimed against, so it must not hold the gap back:
+			// claiming the other edge alone fills it.
+			// The other edge must be an actual claim: filledNeighbour also counts a tile that merely sits next to
+			// a claim, which would let a claim one tile further away fill the gap.
+			if (a == null && isFillerTile(gap.neighbourA)
+					&& owner.get(key(gap.neighbourB[0], gap.neighbourB[1])) != null)
+			{
+				a = b;
+			}
+			else if (b == null && isFillerTile(gap.neighbourB)
+					&& owner.get(key(gap.neighbourA[0], gap.neighbourA[1])) != null)
+			{
+				b = a;
+			}
 			if (a == null || b == null)
 			{
 				continue; // both bordering tiles must be filled for it to show at all
@@ -724,6 +782,110 @@ class ClanTurfOverlay extends Overlay
 	{
 		String c = owner.get(key(x, y));
 		return c != null ? c : claimedNeighbour(owner, x, y);
+	}
+
+	/** True if (x, y) is an unwalkable filler tile inside the GE, which no claim can ever land on. */
+	private static boolean isFillerTile(int[] t)
+	{
+		WorldPoint wp = new WorldPoint(t[0], t[1], 0);
+		return GrandExchangeArea.contains(wp) && !GrandExchangeArea.claimable(wp);
+	}
+
+	/** The clan of the first orthogonal neighbor of (x, y) found in the map, or null. */
+	private static String neighbourClan(Map<Long, String> map, int x, int y)
+	{
+		int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+		for (int[] s : steps)
+		{
+			if (!fillBlocked(x, y, x + s[0], y + s[1]))
+			{
+				String c = map.get(key(x + s[0], y + s[1]));
+				if (c != null)
+				{
+					return c;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** True if the filler tile (x, y) must not fill from its neighbor (sx, sy), per {@link #NO_FILL_FROM}. */
+	private static boolean fillBlocked(int x, int y, int sx, int sy)
+	{
+		for (int[] n : NO_FILL_FROM)
+		{
+			if (n[0] == x && n[1] == y && n[2] == sx && n[3] == sy)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Filler tiles that must not fill from one specific neighbor: {x, y, sourceX, sourceY}. The mirrored wall
+	 *  tile 3188,3478 (stepping 3187,3477) would otherwise spill the fill onto the deeper tile behind it. */
+	private static final int[][] NO_FILL_FROM = {{3188, 3479, 3188, 3478}, {3187, 3479, 3187, 3478}};
+
+	/** The clan of a claimed orthogonal neighbor that is allowed to fill the filler tile (x, y), or null. */
+	private static String fillSource(Map<Long, String> owner, int x, int y)
+	{
+		int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+		for (int[] s : steps)
+		{
+			int nx = x + s[0];
+			int ny = y + s[1];
+			String c = fillBlocked(x, y, nx, ny) ? null : owner.get(key(nx, ny));
+			if (c != null)
+			{
+				return c;
+			}
+		}
+		return null;
+	}
+
+	/** True for the four unreachable center tiles, which fill by their own ring rule. */
+	private static boolean isCenterTile(int x, int y)
+	{
+		for (int[] c : GrandExchangeArea.centerTiles())
+		{
+			if (c[0] == x && c[1] == y)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The clan an interior filler tile should fill with, or null. Every orthogonal neighbor must be claimed,
+	 * an already-filled filler tile, or outside the GE (wall); the first such neighbor's clan is used.
+	 */
+	private static String surroundingClan(Map<Long, String> owner, Map<Long, String> filled, int x, int y)
+	{
+		int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+		String clan = null;
+		for (int[] s : steps)
+		{
+			int nx = x + s[0];
+			int ny = y + s[1];
+			String c = owner.get(key(nx, ny));
+			if (c == null)
+			{
+				c = filled.get(key(nx, ny));
+			}
+			if (c != null)
+			{
+				if (clan == null)
+				{
+					clan = c;
+				}
+			}
+			else if (GrandExchangeArea.contains(nx, ny))
+			{
+				return null;
+			}
+		}
+		return clan;
 	}
 
 	/** The clan claiming an orthogonal neighbour of (x, y), or null if none is claimed. */
