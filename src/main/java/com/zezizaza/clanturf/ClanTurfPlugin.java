@@ -295,7 +295,7 @@ public class ClanTurfPlugin extends Plugin
 
 	/** Bump this when a new update changelog should be shown; anyone whose stored "lastUpdateSeen"
 	 *  differs gets these lines printed once on their next login. */
-	private static final String UPDATE_ID = "v10";
+	private static final String UPDATE_ID = "v11";
 	/** URL to the home-world icon resource, for inline display in the changelog dialog's [HWICON] token. */
 	private static final java.net.URL HW_ICON_URL = ClanTurfPlugin.class.getResource("homeworld_icon.png");
 	/** DEV ONLY: while true, the changelog shows on every login and is never marked as seen, for
@@ -308,6 +308,10 @@ public class ClanTurfPlugin extends Plugin
 	 *  version's lines. The in-game changelog uses the newest entry; the panel's "What's New" dialog shows
 	 *  all of them, so anyone who missed a login message can still read the history. */
 	private static final String[][] CHANGELOG = {
+		{"V11 - League Shop Fix",
+			"Fixed: the League reward shop at the north end of the GE blocked a set of tiles you can no longer walk on. They now fill in with the rest of the board and no longer count toward the total, so a full board is a full board again.",
+			"Fixed: tiles you can't walk on now fill in properly. A pocket can fill from either side, and tiles deeper inside fill once the claims around them close in, instead of some staying empty.",
+			"Fixed: the stake percent no longer reads 100.0% while one tile is still unclaimed. It shows 99.9% until the board is truly full."},
 		{"V10 - Tile Updates",
 			"New: your tile counts update live. Your Today and This week totals, and your spot on the leaderboard, now climb the instant you claim a tile instead of waiting on the server.",
 			"New: everyone else rolls in. Other players' leaderboard totals and the Active Battles tile counts now count up smoothly when they change, the same way the Community Claims total does, instead of popping to the new number.",
@@ -462,7 +466,7 @@ public class ClanTurfPlugin extends Plugin
 	private volatile Color animFrom;
 	private volatile Color animTo;
 
-	// Full-board ("FULLY CLAIMED") state: fire once when a claim steps the owner up to all 2210 tiles, then
+	// Full-board ("FULLY CLAIMED") state: fire once when a claim steps the owner up to all 2196 tiles, then
 	// don't fire again until the board drops FULL_CLAIM_REARM_GAP tiles below full - so a last-tile tug-of-war
 	// can't spam it. fullClaimOwned is the owner's count last tick; a login/reload jumps straight to full
 	// (not a near-full -> full step) so it never fires on arrival.
@@ -3448,7 +3452,7 @@ public class ClanTurfPlugin extends Plugin
 	}
 
 	/**
-	 * Detects a full board - one owner holding all 2210 GE tiles - and fires the takeover animation (walls
+	 * Detects a full board - one owner holding all 2196 GE tiles - and fires the takeover animation (walls
 	 * rising, tiles shimmering, but in the owner's own color since ownership didn't change) plus a
 	 * "FULLY CLAIMED" callout. Hysteresis (re-arm only after the board drops a real margin below full) keeps
 	 * a last-tile tug-of-war from spamming it; the current state is adopted silently the first tick back.
@@ -3489,7 +3493,7 @@ public class ClanTurfPlugin extends Plugin
 		}
 
 		// Fire only on a genuine last-tile completion: the previous sample was already near-full (so this is
-		// an actual claim finishing the board, NOT a login/reload jumping straight to 2210) and it just
+		// an actual claim finishing the board, NOT a login/reload jumping straight to 2196) and it just
 		// stepped up to a full board. Armed guards against a last-tile tug-of-war re-firing.
 		if (full && fullClaimArmed && prev >= total - FULL_CLAIM_REARM_GAP && prev < total)
 		{
