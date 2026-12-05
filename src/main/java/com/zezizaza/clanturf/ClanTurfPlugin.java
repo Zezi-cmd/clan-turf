@@ -365,9 +365,10 @@ public class ClanTurfPlugin extends Plugin
 	// Short bullets for the in-game login message (kept brief on purpose). The side-panel "Changelog" dialog
 	// shows the full, detailed CHANGELOG above instead. Update this alongside CHANGELOG[0] each release.
 	private static final String[] UPDATE_SUMMARY = {
-		"New: your tiles and your leaderboard spot now update live as you claim, no waiting on the server.",
-		"New: other players' and Active Battles counts now roll up smoothly instead of popping.",
-		"Fixed: leaderboard no longer flashes when updating.",
+		"Fixed: the League reward shop at the north end of the GE blocked some tiles. They no longer count toward"
+				+ " the total, so a full board is a full board again.",
+		"Fixed: tiles you can't walk on now fill in properly, from either side.",
+		"Fixed: stake no longer reads 100.0% while one tile is still unclaimed (shows 99.9%).",
 	};
 	private static final String[] UPDATE_LINES = UPDATE_SUMMARY;
 
