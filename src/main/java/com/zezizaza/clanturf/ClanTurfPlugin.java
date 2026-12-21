@@ -295,7 +295,7 @@ public class ClanTurfPlugin extends Plugin
 
 	/** Bump this when a new update changelog should be shown; anyone whose stored "lastUpdateSeen"
 	 *  differs gets these lines printed once on their next login. */
-	private static final String UPDATE_ID = "v11";
+	private static final String UPDATE_ID = "v12";
 	/** URL to the home-world icon resource, for inline display in the changelog dialog's [HWICON] token. */
 	private static final java.net.URL HW_ICON_URL = ClanTurfPlugin.class.getResource("homeworld_icon.png");
 	/** DEV ONLY: while true, the changelog shows on every login and is never marked as seen, for
@@ -308,6 +308,12 @@ public class ClanTurfPlugin extends Plugin
 	 *  version's lines. The in-game changelog uses the newest entry; the panel's "What's New" dialog shows
 	 *  all of them, so anyone who missed a login message can still read the history. */
 	private static final String[][] CHANGELOG = {
+		{"V12 - World Hop Fixes",
+			"New: the Grand Exchange crowd now cheers when a board is fully claimed, the same way they react to a takeover.",
+			"New: after the daily reset, the crowd's lines now clearly announce the day's winner, like \"Turf reset! WRTH won the day!\", instead of lines that sounded like a fresh capture.",
+			"Fixed: your tile counts and the Community Claims total no longer tick up when you log in or hop to a world you already own. Your first step now waits for that world's tiles to load.",
+			"Fixed: after a world hop, the tiles and the GE outline now fade in instead of popping in, and the previous world's tiles no longer flash for a frame.",
+			"Fixed: the reset countdown now sits under open menus like your bank instead of printing over them."},
 		{"V11 - League Shop Fix",
 			"Fixed: the League reward shop at the north end of the GE blocked a set of tiles you can no longer walk on. They now fill in with the rest of the board and no longer count toward the total, so a full board is a full board again.",
 			"Fixed: tiles you can't walk on now fill in properly. A pocket can fill from either side, and tiles deeper inside fill once the claims around them close in, instead of some staying empty.",
@@ -365,10 +371,11 @@ public class ClanTurfPlugin extends Plugin
 	// Short bullets for the in-game login message (kept brief on purpose). The side-panel "Changelog" dialog
 	// shows the full, detailed CHANGELOG above instead. Update this alongside CHANGELOG[0] each release.
 	private static final String[] UPDATE_SUMMARY = {
-		"Fixed: the League reward shop at the north end of the GE blocked some tiles. They no longer count toward"
-				+ " the total, so a full board is a full board again.",
-		"Fixed: tiles you can't walk on now fill in properly, from either side.",
-		"Fixed: stake no longer reads 100.0% while one tile is still unclaimed (shows 99.9%).",
+		"New: the GE crowd cheers when a board is fully claimed, and the reset winner lines now read clearly.",
+		"Fixed: logging in or hopping to a world you already own no longer adds to your tile counts or the"
+				+ " Community Claims total.",
+		"Fixed: tiles and the GE outline now fade in after a world hop instead of popping in.",
+		"Fixed: the reset countdown no longer prints over open menus like your bank.",
 	};
 	private static final String[] UPDATE_LINES = UPDATE_SUMMARY;
 
