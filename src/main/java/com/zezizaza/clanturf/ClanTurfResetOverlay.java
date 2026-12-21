@@ -54,7 +54,8 @@ class ClanTurfResetOverlay extends Overlay
 		this.plugin = plugin;
 		this.config = config;
 		setPosition(OverlayPosition.ABOVE_CHATBOX_RIGHT);
-		setLayer(OverlayLayer.ABOVE_WIDGETS);
+		// Under widgets so an open bank/interface covers the countdown instead of it printing over the menu.
+		setLayer(OverlayLayer.UNDER_WIDGETS);
 	}
 
 	@Override

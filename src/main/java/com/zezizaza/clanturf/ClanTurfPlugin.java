@@ -3341,14 +3341,14 @@ public class ClanTurfPlugin extends Plugin
 	 *  fireTakeoverBarks in victory mode so the whole GE crowd hails the day's winner, distinct from the
 	 *  per-NPC takeover lines. */
 	private static final String[] VICTORY_BARKS = {
-		"%s won the day!",
-		"%s holds the Exchange!",
-		"All hail %s!",
-		"The turf belongs to %s!",
-		"%s are the champions!",
-		"Victory to %s!",
-		"%s ruled the Grand Exchange!",
-		"Long live %s!",
+		"The turf reset! %s won the day!",
+		"Turf reset! %s won yesterday!",
+		"A new day! %s took the last one!",
+		"%s won the last turf war!",
+		"The board is wiped! %s won!",
+		"Fresh turf! %s ruled the last day!",
+		"Hats off to yesterday's %s!",
+		"Yesterday belonged to %s!",
 	};
 
 	private String[] lorePool(String nl)
@@ -3512,6 +3512,7 @@ public class ClanTurfPlugin extends Plugin
 		animStartMs = System.currentTimeMillis();
 		announceFullClaim(owner);
 		fireTakeoverSound(); // reuse the takeover cue (gated by the Takeover sound / volume settings)
+		fireTakeoverBarks(owner, false); // the GE cast reacts to a full board too (gated by the NPC bark toggle)
 		log.debug("Full claim by {} on world {}", owner, client.getWorld());
 	}
 
