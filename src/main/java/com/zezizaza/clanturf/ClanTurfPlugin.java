@@ -1284,6 +1284,13 @@ public class ClanTurfPlugin extends Plugin
 			// available; otherwise the tile you hopped in on never gets claimed until you step off it.
 			return;
 		}
+		if (!store.claimsReady(world))
+		{
+			// The world's claims haven't loaded yet (just logged in / hopped). Every tile would read as empty
+			// and count a "gain" on turf that's already ours. Don't mark the tile seen: it retries next tick
+			// and lands as a normal no-op once the snapshot is in.
+			return;
+		}
 		lastTile = wp; // mark seen only once we actually claim, so a not-yet-claimable tile is retried
 
 		ClanTurfPoint point = new ClanTurfPoint(
@@ -1566,7 +1573,15 @@ public class ClanTurfPlugin extends Plugin
 	 *  territory reads as one team (no internal seams between allied clans, tiles merge with filler). */
 	Collection<ClanTurfPoint> getDisplayClaims()
 	{
-		return aggregatedClaims();
+		java.util.List<ClanTurfPoint> claims = aggregatedClaims();
+		// After a world hop the client is on the new world a tick or two before the claim list is swapped, so for
+		// a frame the overlay would draw the PREVIOUS world's tiles. Claims carry their world: show none that
+		// belong to a different one.
+		if (!claims.isEmpty() && claims.get(0).getWorld() != client.getWorld())
+		{
+			return java.util.Collections.emptyList();
+		}
+		return claims;
 	}
 
 	/** Whether the player is near the GE right now (read by the TPH tracker overlay to fade in/out). */

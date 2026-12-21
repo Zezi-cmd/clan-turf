@@ -80,6 +80,8 @@ class HttpClanTurfStore implements ClanTurfStore
 	private volatile String baseUrl = "http://localhost:8080";
 	private volatile int activeWorld = -1;
 	private volatile List<ClanTurfPoint> cache = Collections.emptyList();
+	/** True once the active world's first /claims snapshot has landed; reset on every world change. */
+	private volatile boolean claimsLoaded;
 	private volatile List<ClanTurfBattle> battles = Collections.emptyList();
 	private volatile long globalClaims; // all-time community total from /battles (0 until first poll)
 	// world -> turf-war winner (clan/alliance that owned the most tiles at the last reset), from /battles WIN lines.
@@ -224,6 +226,7 @@ class HttpClanTurfStore implements ClanTurfStore
 		if (!online)
 		{
 			activeWorld = -1;
+			claimsLoaded = false;
 			cache = Collections.emptyList();
 			pending.clear();
 			allyColor = Collections.emptyMap();
@@ -253,6 +256,7 @@ class HttpClanTurfStore implements ClanTurfStore
 		}
 		int previous = activeWorld;
 		activeWorld = world;
+		claimsLoaded = false; // new world: its snapshot hasn't arrived yet
 		cache = Collections.emptyList();
 		if (previous >= 0)
 		{
@@ -349,7 +353,17 @@ class HttpClanTurfStore implements ClanTurfStore
 				merged.put(keyOf(p), p);
 			}
 			cache = new ArrayList<>(merged.values());
+			if (activeWorld == w)
+			{
+				claimsLoaded = true; // the snapshot for the world we're on is in
+			}
 		}
+	}
+
+	@Override
+	public boolean claimsReady(int world)
+	{
+		return activeWorld == world && claimsLoaded;
 	}
 
 	/** Pulls the active-battles board (independent of the active world, so you can see it anywhere). */

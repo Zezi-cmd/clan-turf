@@ -50,6 +50,16 @@ interface ClanTurfStore
 	Collection<ClanTurfPoint> getClaims(int world);
 
 	/**
+	 * True once this world's claims are known, so "who holds this tile" can be trusted. The networked store
+	 * is false from a world change until its first snapshot arrives; claiming before then would read every
+	 * tile as empty and count a gain on turf that is already yours. Default true (the local store has no wait).
+	 */
+	default boolean claimsReady(int world)
+	{
+		return true;
+	}
+
+	/**
 	 * Record a claim. Last writer wins - walking onto a tile another clan holds
 	 * overwrites it, which is exactly the takeover rule. A backend implementation would
 	 * additionally broadcast here.

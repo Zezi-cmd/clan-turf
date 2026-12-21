@@ -72,6 +72,8 @@ class ClanTurfOverlay extends Overlay
 	private static final int BOUNDARY_MARGIN = 30;
 	/** How long a newly claimed (or taken-over) tile takes to fade in, in milliseconds. */
 	private static final long FADE_IN_MS = 500;
+	/** Most a single frame may advance the fade clock; a hitch longer than this no longer skips the fade. */
+	private static final long FADE_MAX_STEP_MS = 40;
 	/** How long the single-tile "taken from a rival" wall pop lasts, in milliseconds. */
 	private static final long STEAL_WALL_MS = 600;
 	/** Peak height of the steal-pop wall (independent of the boundary tile-wall settings). */
@@ -126,6 +128,14 @@ class ClanTurfOverlay extends Overlay
 	private final Map<Long, Appear> preAppear = new HashMap<>();
 	private long seenDissolveFlash;
 	private int lastWorld = -1; // wipe per-tile memory on a world hop so nothing bleeds across worlds
+	/** Virtual clock for fade-ins: advances with real time but by at most FADE_MAX_STEP_MS per rendered frame,
+	 *  so a long frame hitch (world-hop scene load) can't use up a fade before the tiles are ever drawn. */
+	private long fadeClock;
+	private long lastFrameMs;
+	/** Smoothed resting boundary/filler color: eases to a new owner color instead of snapping (null = unset). */
+	private Color restFrom;
+	private Color restTo;
+	private long restSince;
 
 	private static final class Appear
 	{
@@ -179,6 +189,10 @@ class ClanTurfOverlay extends Overlay
 			return null;
 		}
 
+		long realNow = System.currentTimeMillis();
+		fadeClock += lastFrameMs == 0 ? 0 : Math.min(Math.max(0, realNow - lastFrameMs), FADE_MAX_STEP_MS);
+		lastFrameMs = realNow;
+
 		int world = client.getWorld();
 		if (world != lastWorld)
 		{
@@ -189,6 +203,7 @@ class ClanTurfOverlay extends Overlay
 			dissolving.clear();
 			lastOwners.clear();
 			preAppear.clear();
+			restTo = null; // start the resting color fresh so the new world's owner color fades in
 		}
 
 		Collection<ClanTurfPoint> claims = plugin.getDisplayClaims();
@@ -255,7 +270,7 @@ class ClanTurfOverlay extends Overlay
 		String leader = plugin.getBoundaryLeader();
 		String fillerId = leader != null ? leader : FILLER_UNCLAIMED;
 		Map<Long, String> border = new HashMap<>(owner);
-		long nowPre = System.currentTimeMillis();
+		long nowPre = fadeClock;
 		Set<Long> activePre = new HashSet<>();
 		if (GrandExchangeArea.near(playerLocation, BOUNDARY_MARGIN))
 		{
@@ -389,17 +404,6 @@ class ClanTurfOverlay extends Overlay
 				{
 					continue;
 				}
-				// Start the fade the first time the tile is actually on screen (not when it entered the
-				// claim set, which for a rival's tile could be far off-screen -> it would 'pop' in).
-				Appear a = appearing.get(key(sx, sy));
-				if (a == null || !a.clan.equals(clan))
-				{
-					// a != null here means the clan changed - the tile was taken from a rival.
-					a = new Appear(clan, now, a != null);
-					appearing.put(key(sx, sy), a);
-				}
-				double fade = fadeFactor(dist) * appearFactor(a, now); // distance ghosting + fade-in
-
 				LocalPoint lp = LocalPoint.fromWorld(wv, wp);
 				if (lp == null)
 				{
@@ -411,6 +415,18 @@ class ClanTurfOverlay extends Overlay
 				{
 					continue;
 				}
+
+				// Start the fade the first time the tile is actually drawable on screen - after the scene point and
+				// polygon exist. Starting it earlier let the 0.5s timer run out unseen while the map was still loading
+				// after a world hop, so the tiles then popped in fully opaque.
+				Appear a = appearing.get(key(sx, sy));
+				if (a == null || !a.clan.equals(clan))
+				{
+					// a != null here means the clan changed - the tile was taken from a rival.
+					a = new Appear(clan, fadeClock, a != null);
+					appearing.put(key(sx, sy), a);
+				}
+				double fade = fadeFactor(dist) * appearFactor(a, fadeClock); // distance ghosting + fade-in
 
 				// One per-tile pulse (0..1) drives BOTH the shimmer brightness and the tile-wall
 				// height, so a tile's wall rises and falls in lockstep with its own shimmer fade.
@@ -463,7 +479,7 @@ class ClanTurfOverlay extends Overlay
 				// included), so skip the dedicated steal pop here to avoid two walls on the stolen tile.
 				if (config.tileWalls() && a.steal && !config.snailTrail())
 				{
-					long stealEl = now - a.since;
+					long stealEl = fadeClock - a.since;
 					if (stealEl >= 0 && stealEl < STEAL_WALL_MS)
 					{
 						double st = stealEl / (double) STEAL_WALL_MS;
@@ -504,14 +520,37 @@ class ClanTurfOverlay extends Overlay
 	}
 
 	/**
+	 * The GE boundary/filler resting color, eased: white until the owner is known, then it fades to the owner's
+	 * color over FADE_IN_MS instead of snapping (the snap is the pop you see after a world hop, when the owner
+	 * arrives with the tile download). Uses the hitch-proof fade clock. Safe to call many times per frame.
+	 */
+	private Color restColor()
+	{
+		String leader = plugin.getBoundaryLeader();
+		Color target = leader == null ? BOUNDARY_DEFAULT : ClanTurfColors.forClan(leader);
+		if (restTo == null)
+		{
+			restFrom = target;
+			restTo = target;
+			restSince = fadeClock - FADE_IN_MS;
+		}
+		else if (!target.equals(restTo))
+		{
+			restFrom = lerp(restFrom, restTo, clamp01((fadeClock - restSince) / (double) FADE_IN_MS));
+			restTo = target;
+			restSince = fadeClock;
+		}
+		return lerp(restFrom, restTo, clamp01((fadeClock - restSince) / (double) FADE_IN_MS));
+	}
+
+	/**
 	 * The boundary's current color: the GE owner's clan color, white ({@link #BOUNDARY_DEFAULT}) when
 	 * unclaimed, blended old -> new mid-takeover exactly like the boundary line - so the filler always
 	 * matches the boundary's color and transition.
 	 */
 	private Color boundaryColorNow()
 	{
-		String leader = plugin.getBoundaryLeader();
-		Color rest = leader == null ? BOUNDARY_DEFAULT : ClanTurfColors.forClan(leader);
+		Color rest = restColor();
 		long animStartMs = plugin.getAnimStartMs();
 		Color animFrom = plugin.getAnimFrom();
 		Color animTo = plugin.getAnimTo();
@@ -1335,12 +1374,11 @@ class ClanTurfOverlay extends Overlay
 	{
 		// The committed leader and the takeover animation are driven by the plugin (debounced on
 		// the game thread); the overlay just renders whatever state it exposes.
-		String leader = plugin.getBoundaryLeader();
 		long animStartMs = plugin.getAnimStartMs();
 		Color animFrom = plugin.getAnimFrom();
 		Color animTo = plugin.getAnimTo();
 
-		Color rest = leader == null ? BOUNDARY_DEFAULT : ClanTurfColors.forClan(leader);
+		Color rest = restColor();
 
 		final int barrierAlpha = config.barrierOpacity();
 		final int maxHeight = config.barrierHeight();
