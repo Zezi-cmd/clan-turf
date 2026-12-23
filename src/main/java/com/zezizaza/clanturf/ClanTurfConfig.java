@@ -82,7 +82,7 @@ public interface ClanTurfConfig extends Config
 
 	@ConfigSection(
 			name = "Extras",
-			description = "Reset countdown and colorblind options.",
+			description = "Colorblind options.",
 			position = 7,
 			closedByDefault = true
 	)
@@ -278,7 +278,7 @@ public interface ClanTurfConfig extends Config
 			section = takeoverSection,
 			name = "NPC crowd text",
 			description = "The crowd of Grand Exchange NPCs reacts with overhead chatter: naming the new owner "
-					+ "when the GE changes hands, and hailing the winner at the daily reset. Purely visual - "
+					+ "when the GE changes hands or a board is fully claimed. Purely visual - "
 					+ "nothing is posted to chat. Only fires while you are at the GE.",
 			position = 10
 	)
@@ -443,19 +443,6 @@ public interface ClanTurfConfig extends Config
 	default int indicatorOpacity()
 	{
 		return 85;
-	}
-
-	@ConfigItem(
-			keyName = "resetCountdown",
-			section = extrasSection,
-			name = "Reset countdown",
-			description = "Show an on-screen countdown to the daily turf reset, and warn in the clan "
-					+ "tab while you're at the GE, so fights aren't cut off mid-battle.",
-			position = 15
-	)
-	default boolean resetCountdown()
-	{
-		return true;
 	}
 
 	@ConfigItem(

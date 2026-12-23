@@ -1,6 +1,6 @@
 # Clan Turf
 
-There are exactly 2,196 tiles you can stand on at the Grand Exchange, and Clan Turf turns every one of them into contested territory for your clan. Walk across a tile to claim it, stamped in your clan's color; step onto a rival's and it flips to yours. A live sync server shows every clan's turf in real time, per world, so the whole GE becomes a running turf war that resets fresh each day.
+There are exactly 2,196 tiles you can stand on at the Grand Exchange, and Clan Turf turns every one of them into contested territory for your clan. Walk across a tile to claim it, stamped in your clan's color; step onto a rival's and it flips to yours. A live sync server shows every clan's turf in real time, per world, so the whole GE becomes a running turf war. Turf is permanent: claimed tiles stay until a rival clan walks over them.
 
 ![Hero](images/hero.png)
 
@@ -30,7 +30,7 @@ When a clan takes the GE lead, the boundary rises into a colored wall before set
 
 ## The crowd reacts
 
-Take the GE while you're standing in it and the whole cast of Grand Exchange NPCs calls it out overhead, each with lines that fit their character. The chatter appears in the game's overhead yellow with your clan's name picked out in its color, announced in a stagger rather than all at once. It only fires on an ownership flip, and nothing is ever posted to the chat box. The crowd also hails the winner at the daily reset. Toggle it with **NPC crowd text**.
+Take the GE while you're standing in it and the whole cast of Grand Exchange NPCs calls it out overhead, each with lines that fit their character. The chatter appears in the game's overhead yellow with your clan's name picked out in its color, announced in a stagger rather than all at once. It only fires on an ownership flip, and nothing is ever posted to the chat box. The crowd also cheers when a board is fully claimed. Toggle it with **NPC crowd text**.
 
 ![NPC takeover text](images/npcbark.png)
 
@@ -104,7 +104,7 @@ The board has two tabs: **All**, a plugin-wide board of every opted-in player ac
 
 ## Community Claims
 
-At the bottom of the side panel, a running all-time counter tracks every tile claimed or stolen across every clan and world since launch. It never resets with the daily wipe. Your claims update instantly, while community claims periodically roll in.
+At the bottom of the side panel, a running all-time counter tracks every tile claimed or stolen across every clan and world since launch. It never resets. Your claims update instantly, while community claims periodically roll in.
 
 ![Community Claims](images/comclaim.png)
 
@@ -127,9 +127,9 @@ Flip the **Online/Offline** toggle at the top of the panel to Offline and Clan T
 
 ![Offline mode](images/configoffline.png)
 
-## Daily reset
+## Permanent turf
 
-All turf wipes daily at 00:00 UTC. An on-screen countdown and clan warnings give you time to finish a battle, while the reset dissolves tiles in a staggered fade. At the reset, the clan tab announces who held the most tiles on your world, the turf-war winner, and the Grand Exchange crowd hails them out loud. Useful for events where whoever owns the turf at reset wins, since there's a clear result to screenshot.
+Turf does not reset. Once a tile is claimed it stays yours until another clan walks over it, so there is no daily re-claiming of the whole Grand Exchange. The side panel always shows who holds each world right now. Your own daily and weekly tile counters on the leaderboard still roll over on their own, as described above.
 
 ## Usage
 
@@ -138,7 +138,7 @@ All turf wipes daily at 00:00 UTC. An on-screen countdown and clan warnings give
 3. Head to the Grand Exchange and walk across tiles to claim them.
 4. Watch the side panel for the live standings and the Active Battles board.
 5. Rally the clan by typing `!defend <world>` or `!invade <world>` in clan chat.
-6. Keep an eye on the reset countdown so you aren't caught mid-fight.
+6. Defend what you take. Tiles stay claimed until a rival steps on them.
 
 ## Configuration
 
@@ -198,7 +198,6 @@ Opt-in extras that share a little extra data. Each toggle's description spells o
 
 ### Extras
 
-- **Reset countdown** - Show the countdown and clan warnings before the daily reset.
 - **Colorblind mode** - Daltonize all clan colors for easier separation: protanopia, deuteranopia, or tritanopia.
 - **Show update messages** - Print a short changelog in the chat box the first time you log in after the plugin updates.
 

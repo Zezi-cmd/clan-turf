@@ -28,9 +28,6 @@ import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.time.Duration;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -101,7 +98,6 @@ public class ClanTurfPlugin extends Plugin
 	@Inject private ClanTurfConfig config;
 	@Inject private ClanTurfOverlay overlay;
 	@Inject private ClanTurfMinimapOverlay minimapOverlay;
-	@Inject private ClanTurfResetOverlay resetOverlay;
 	@Inject private ClanTurfWorldMapOverlay worldMapOverlay;
 	@Inject private ClanTurfBarkOverlay barkOverlay;
 	@Inject private ClanTurfAllianceOverlay allianceOverlay;
@@ -295,7 +291,7 @@ public class ClanTurfPlugin extends Plugin
 
 	/** Bump this when a new update changelog should be shown; anyone whose stored "lastUpdateSeen"
 	 *  differs gets these lines printed once on their next login. */
-	private static final String UPDATE_ID = "v12";
+	private static final String UPDATE_ID = "v13";
 	/** URL to the home-world icon resource, for inline display in the changelog dialog's [HWICON] token. */
 	private static final java.net.URL HW_ICON_URL = ClanTurfPlugin.class.getResource("homeworld_icon.png");
 	/** DEV ONLY: while true, the changelog shows on every login and is never marked as seen, for
@@ -308,6 +304,11 @@ public class ClanTurfPlugin extends Plugin
 	 *  version's lines. The in-game changelog uses the newest entry; the panel's "What's New" dialog shows
 	 *  all of them, so anyone who missed a login message can still read the history. */
 	private static final String[][] CHANGELOG = {
+		{"V13 - Permanent Turf",
+			"Changed: turf no longer resets every day. Claimed tiles now stay until another clan walks over them, so there's no more re-claiming the whole Grand Exchange each day.",
+			"Removed: the reset countdown, the \"Turf resets in...\" clan warnings, the tile fade-out at midnight, and the daily turf-war winner announcement, since there is no daily reset to count down to.",
+			"Removed: the Reset countdown setting.",
+			"Your daily and weekly leaderboard totals are not affected. They still roll over on their own at 00:00 UTC (daily) and Monday 00:00 UTC (weekly)."},
 		{"V12 - World Hop Fixes",
 			"New: the Grand Exchange crowd now cheers when a board is fully claimed, the same way they react to a takeover.",
 			"New: after the daily reset, the crowd's lines now clearly announce the day's winner, like \"Turf reset! WRTH won the day!\", instead of lines that sounded like a fresh capture.",
@@ -371,11 +372,10 @@ public class ClanTurfPlugin extends Plugin
 	// Short bullets for the in-game login message (kept brief on purpose). The side-panel "Changelog" dialog
 	// shows the full, detailed CHANGELOG above instead. Update this alongside CHANGELOG[0] each release.
 	private static final String[] UPDATE_SUMMARY = {
-		"New: the GE crowd cheers when a board is fully claimed, and the reset winner lines now read clearly.",
-		"Fixed: logging in or hopping to a world you already own no longer adds to your tile counts or the"
-				+ " Community Claims total.",
-		"Fixed: tiles and the GE outline now fade in after a world hop instead of popping in.",
-		"Fixed: the reset countdown no longer prints over open menus like your bank.",
+		"Changed: turf no longer resets daily. Claimed tiles stay until another clan walks over them.",
+		"Removed: the reset countdown, the \"Turf resets in...\" warnings, the midnight tile fade-out, and the"
+				+ " daily turf-war winner announcement.",
+		"Your daily and weekly leaderboard totals still roll over on their own, same as before.",
 	};
 	private static final String[] UPDATE_LINES = UPDATE_SUMMARY;
 
@@ -407,22 +407,7 @@ public class ClanTurfPlugin extends Plugin
 	private String lbOptedInName; // display name currently published to the leaderboard, else null
 	private boolean lbSeeded;     // true once this session has seeded existing local totals to the server on opt-in
 
-	/** Daily turf reset (matches the server's default CLANTURF_RESET_HOUR). */
-	private static final int RESET_HOUR_UTC = 0;
-	private static final int[] RESET_PING_MINUTES = {10, 5, 1};
-	private static final long RESET_PING_CLEAR_MS = 11L * 60 * 1000; // past the last ping -> arm next day
-	/** Countdown at the previous tick, so a ping fires only on a live downward threshold crossing.
-	 * -1 = not yet baselined this cycle (login or first entry into the window). */
-	private long prevResetMs = -1L;
-
-	/** Previous countdown for the reset-moment detector (distinct from the ping baseline); paired
-	 * with dissolveFlashMs it lets the overlay start the tile dissolve when the daily wipe fires. */
-	private long resetDissolvePrevMs = -1L;
-	/** Armed at the reset moment; the winner ping fires once the server reports the world's winner (then clears).
-	 *  winnerPendingSinceMs times it out so a winner that never arrives doesn't announce much later. */
-	private boolean pendingWinnerAnnounce;
-	private long winnerPendingSinceMs;
-	/** Bumped when tiles are about to be wiped (daily reset or the Clear button) so the overlay
+	/** Bumped when tiles are about to be wiped (the offline Clear button) so the overlay
 	 * plays the staggered fade-out instead of a hard cut. */
 	private long dissolveFlashMs = 0L;
 
@@ -516,7 +501,6 @@ public class ClanTurfPlugin extends Plugin
 
 		overlayManager.add(overlay);
 		overlayManager.add(minimapOverlay);
-		overlayManager.add(resetOverlay);
 		overlayManager.add(worldMapOverlay);
 		overlayManager.add(barkOverlay);
 		overlayManager.add(allianceOverlay);
@@ -565,7 +549,6 @@ public class ClanTurfPlugin extends Plugin
 	{
 		overlayManager.remove(overlay);
 		overlayManager.remove(minimapOverlay);
-		overlayManager.remove(resetOverlay);
 		overlayManager.remove(worldMapOverlay);
 		overlayManager.remove(barkOverlay);
 		overlayManager.remove(allianceOverlay);
@@ -1042,23 +1025,6 @@ public class ClanTurfPlugin extends Plugin
 		{
 			long nowMs = System.currentTimeMillis();
 			barks.removeIf(b -> nowMs >= b.expireAt);
-		}
-
-		updateResetPings(nearGe);
-		maybeAnnounceWinner(nearGe);
-
-		// Daily reset moment (countdown wraps from ~0 back up to a full day) -> dissolve the tiles.
-		// Server mode only; local mode doesn't wipe at reset (the Clear button handles that case).
-		if (store == serverStore)
-		{
-			long msReset = msUntilReset();
-			if (resetDissolvePrevMs >= 0 && resetDissolvePrevMs < 30_000L && msReset > 60_000L)
-			{
-				triggerTileDissolve();
-				pendingWinnerAnnounce = true; // arm the winner ping; it fires once the server reports the winner
-				winnerPendingSinceMs = System.currentTimeMillis();
-			}
-			resetDissolvePrevMs = msReset;
 		}
 
 		// Server mode: only sync while near the GE (connect-on-demand), then pull the latest cache
@@ -1817,7 +1783,7 @@ public class ClanTurfPlugin extends Plugin
 		panel.setPaintClans(roster, real, selected);
 	}
 
-	/** Start the tile dissolve (daily reset or the Clear button); the overlay watches this stamp. */
+	/** Start the tile dissolve (the offline Clear button); the overlay watches this stamp. */
 	void triggerTileDissolve()
 	{
 		dissolveFlashMs = System.currentTimeMillis();
@@ -2961,101 +2927,6 @@ public class ClanTurfPlugin extends Plugin
 		client.addChatMessage(ChatMessageType.CLAN_MESSAGE, "", message, null);
 	}
 
-	/** Milliseconds until the next daily turf reset (fixed UTC hour, matching the server). Read by
-	 * the on-screen countdown overlay, which shows everywhere in the final minutes. */
-	long msUntilReset()
-	{
-		ZonedDateTime now = ZonedDateTime.now(ZoneOffset.UTC);
-		ZonedDateTime next = now.withHour(RESET_HOUR_UTC).withMinute(0).withSecond(0).withNano(0);
-		if (!next.isAfter(now))
-		{
-			next = next.plusDays(1);
-		}
-		return Duration.between(now, next).toMillis();
-	}
-
-	/**
-	 * Warns in the clan tab as the daily reset approaches, but only while at the GE (like the other
-	 * announcements). Each threshold is consumed by time passing whether or not you're present, so
-	 * arriving late doesn't dump every past warning at once; a message only shows if you're at the
-	 * GE the moment the threshold is crossed.
-	 */
-	private void updateResetPings(boolean nearGe)
-	{
-		if (!config.resetCountdown())
-		{
-			return;
-		}
-		long ms = msUntilReset();
-		if (ms > RESET_PING_CLEAR_MS)
-		{
-			prevResetMs = -1L; // outside the window -> re-baseline for the next day
-			return;
-		}
-		if (prevResetMs < 0L)
-		{
-			// First tick this cycle (login or just entered the window): baseline only, so a
-			// threshold already passed before we started watching doesn't fire retroactively.
-			prevResetMs = ms;
-		}
-		for (int t : RESET_PING_MINUTES)
-		{
-			long mark = t * 60_000L;
-			if (prevResetMs > mark && ms <= mark && nearGe)
-			{
-				announceClan(CT_TAG + " " + WHITE + "Turf resets in " + t
-						+ (t == 1 ? " minute" : " minutes") + "!" + RESET);
-			}
-		}
-		prevResetMs = ms;
-	}
-
-	/** After the daily reset, announce the turf-war winner for your world once, naming the clan/alliance the
-	 *  server recorded as owning the most tiles at the wipe. Two independent outputs, each on its own toggle:
-	 *  the clan-tab line follows the reset-countdown toggle (the reset messaging feature), and the NPC victory
-	 *  chorus follows the NPC bark toggle (the single switch for all barking). Gated to near the GE, and waits
-	 *  up to 5 minutes for the winner to arrive on the next battles poll so it uses the server's authoritative
-	 *  result rather than this client's last-seen owner. */
-	private void maybeAnnounceWinner(boolean nearGe)
-	{
-		if (!pendingWinnerAnnounce || store != serverStore)
-		{
-			return;
-		}
-		boolean wantChat = config.resetCountdown(); // reset messaging owns the clan-tab line
-		boolean wantBark = config.npcBarks();       // the one NPC bark toggle owns the victory chorus
-		if (!wantChat && !wantBark)
-		{
-			pendingWinnerAnnounce = false; // neither output enabled, nothing to announce
-			return;
-		}
-		if (System.currentTimeMillis() - winnerPendingSinceMs > 5L * 60 * 1000)
-		{
-			pendingWinnerAnnounce = false; // gave up: the winner never arrived in time
-			return;
-		}
-		if (!nearGe)
-		{
-			return; // only announce to players at the GE, like the countdown pings
-		}
-		int world = client.getWorld();
-		String winner = store.turfWinner(world);
-		if (winner == null)
-		{
-			return; // not fetched from the server yet; try again next tick
-		}
-		pendingWinnerAnnounce = false;
-		if (wantChat)
-		{
-			String on = "<col=" + hex(ClanTurfColors.forClan(winner)) + ">";
-			String name = winner.toUpperCase(java.util.Locale.ROOT);
-			String msg = on + "[CT]" + RESET + " " + on + name + RESET + WHITE + " won the turf war on " + RESET
-					+ on + "World " + world + RESET + WHITE + "!" + RESET;
-			announceClan(msg);
-		}
-		fireTakeoverBarks(winner, true); // victory chorus; fireTakeoverBarks self-gates on the NPC bark toggle
-	}
-
 	/** RRGGBB hex for a colour, for chat {@code <col=...>} tags. */
 	private static String hex(Color c)
 	{
@@ -3278,7 +3149,7 @@ public class ClanTurfPlugin extends Plugin
 		{
 			announceTakeover(newLeader);
 			fireTakeoverSound();
-			fireTakeoverBarks(newLeader, false);
+			fireTakeoverBarks(newLeader);
 		}
 		log.debug("Takeover: {} -> {}", previous, newLeader);
 	}
@@ -3290,7 +3161,7 @@ public class ClanTurfPlugin extends Plugin
 	 * which fires every other one so it doesn't become a solid wall of bubbles. One-shot on the event;
 	 * never looped. Runs on the client thread (called from the GameTick takeover path).
 	 */
-	private void fireTakeoverBarks(String newLeader, boolean victory)
+	private void fireTakeoverBarks(String newLeader)
 	{
 		if (newLeader == null || !config.npcBarks())
 		{
@@ -3338,7 +3209,7 @@ public class ClanTurfPlugin extends Plugin
 			}
 			long revealAt = now + java.util.concurrent.ThreadLocalRandom.current()
 					.nextLong(BARK_STAGGER_MS);
-			String[] pool = victory ? VICTORY_BARKS : lorePool(nl);
+			String[] pool = lorePool(nl);
 			String line = String.format(
 					pool[java.util.concurrent.ThreadLocalRandom.current().nextInt(pool.length)], clan);
 			barks.add(new Bark(npc, line, color, clan, revealAt, revealAt + BARK_MS));
@@ -3359,20 +3230,6 @@ public class ClanTurfPlugin extends Plugin
 	}
 
 	/** The lore-flavored bark pool for a GE NPC by (lower-cased) name; generic if unmatched. */
-	/** Shared victory barks for the daily reset winner (%s = winning clan/alliance, upper-cased). Used by
-	 *  fireTakeoverBarks in victory mode so the whole GE crowd hails the day's winner, distinct from the
-	 *  per-NPC takeover lines. */
-	private static final String[] VICTORY_BARKS = {
-		"The turf reset! %s won the day!",
-		"Turf reset! %s won yesterday!",
-		"A new day! %s took the last one!",
-		"%s won the last turf war!",
-		"The board is wiped! %s won!",
-		"Fresh turf! %s ruled the last day!",
-		"Hats off to yesterday's %s!",
-		"Yesterday belonged to %s!",
-	};
-
 	private String[] lorePool(String nl)
 	{
 		if (nl.startsWith("grand exchange clerk"))
@@ -3534,7 +3391,7 @@ public class ClanTurfPlugin extends Plugin
 		animStartMs = System.currentTimeMillis();
 		announceFullClaim(owner);
 		fireTakeoverSound(); // reuse the takeover cue (gated by the Takeover sound / volume settings)
-		fireTakeoverBarks(owner, false); // the GE cast reacts to a full board too (gated by the NPC bark toggle)
+		fireTakeoverBarks(owner); // the GE cast reacts to a full board too (gated by the NPC bark toggle)
 		log.debug("Full claim by {} on world {}", owner, client.getWorld());
 	}
 
