@@ -291,7 +291,7 @@ public class ClanTurfPlugin extends Plugin
 
 	/** Bump this when a new update changelog should be shown; anyone whose stored "lastUpdateSeen"
 	 *  differs gets these lines printed once on their next login. */
-	private static final String UPDATE_ID = "v13";
+	private static final String UPDATE_ID = "v14";
 	/** URL to the home-world icon resource, for inline display in the changelog dialog's [HWICON] token. */
 	private static final java.net.URL HW_ICON_URL = ClanTurfPlugin.class.getResource("homeworld_icon.png");
 	/** DEV ONLY: while true, the changelog shows on every login and is never marked as seen, for
@@ -304,6 +304,8 @@ public class ClanTurfPlugin extends Plugin
 	 *  version's lines. The in-game changelog uses the newest entry; the panel's "What's New" dialog shows
 	 *  all of them, so anyone who missed a login message can still read the history. */
 	private static final String[][] CHANGELOG = {
+		{"V14 - Leaderboard Fix",
+			"Fixed: the leaderboard could briefly show every player twice while you were claiming tiles and your rank changed. The rows now rebuild one at a time, so each player appears once."},
 		{"V13 - Permanent Turf",
 			"Changed: turf no longer resets every day. Claimed tiles now stay until another clan walks over them, so there's no more re-claiming the whole Grand Exchange each day.",
 			"Removed: the reset countdown, the \"Turf resets in...\" clan warnings, the tile fade-out at midnight, and the daily turf-war winner announcement, since there is no daily reset to count down to.",
@@ -372,10 +374,7 @@ public class ClanTurfPlugin extends Plugin
 	// Short bullets for the in-game login message (kept brief on purpose). The side-panel "Changelog" dialog
 	// shows the full, detailed CHANGELOG above instead. Update this alongside CHANGELOG[0] each release.
 	private static final String[] UPDATE_SUMMARY = {
-		"Changed: turf no longer resets daily. Claimed tiles stay until another clan walks over them.",
-		"Removed: the reset countdown, the \"Turf resets in...\" warnings, the midnight tile fade-out, and the"
-				+ " daily turf-war winner announcement.",
-		"Your daily and weekly leaderboard totals still roll over on their own, same as before.",
+		"Fixed: the leaderboard could briefly show every player twice while you were claiming tiles.",
 	};
 	private static final String[] UPDATE_LINES = UPDATE_SUMMARY;
 

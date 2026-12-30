@@ -2305,25 +2305,30 @@ class ClanTurfPanel extends PluginPanel
 			String dayWinnerAll, String weekWinnerAll,
 			long dayWinnerVal, long weekWinnerVal, long dayWinnerAllVal, long weekWinnerAllVal)
 	{
-		lbDaily = daily;
-		lbWeekly = weekly;
-		lbOptedIn = optedIn;
-		leaderboardOnline = online;
-		lbBoard = board == null ? java.util.Collections.emptyList() : board;
-		lbBoardAll = boardAll == null ? java.util.Collections.emptyList() : boardAll;
-		lbMyName = myName;
-		lbReady = ready;
-		lbRankIcons = rankIcons == null ? java.util.Collections.emptyMap() : rankIcons;
-		lbClanName = clanName == null ? "" : clanName;
-		lbDayWinner = dayWinner == null ? "" : dayWinner;
-		lbWeekWinner = weekWinner == null ? "" : weekWinner;
-		lbDayWinnerAll = dayWinnerAll == null ? "" : dayWinnerAll;
-		lbWeekWinnerAll = weekWinnerAll == null ? "" : weekWinnerAll;
-		lbDayWinnerVal = dayWinnerVal;
-		lbWeekWinnerVal = weekWinnerVal;
-		lbDayWinnerAllVal = dayWinnerAllVal;
-		lbWeekWinnerAllVal = weekWinnerAllVal;
-		renderLeaderboard();
+		// Called from the game thread but rebuilds Swing components: run it on the EDT so it can't race
+		// bumpMineTiles or the tab handlers (two threads rebuilding the rows at once duplicated every row).
+		SwingUtilities.invokeLater(() ->
+		{
+			lbDaily = daily;
+			lbWeekly = weekly;
+			lbOptedIn = optedIn;
+			leaderboardOnline = online;
+			lbBoard = board == null ? java.util.Collections.emptyList() : board;
+			lbBoardAll = boardAll == null ? java.util.Collections.emptyList() : boardAll;
+			lbMyName = myName;
+			lbReady = ready;
+			lbRankIcons = rankIcons == null ? java.util.Collections.emptyMap() : rankIcons;
+			lbClanName = clanName == null ? "" : clanName;
+			lbDayWinner = dayWinner == null ? "" : dayWinner;
+			lbWeekWinner = weekWinner == null ? "" : weekWinner;
+			lbDayWinnerAll = dayWinnerAll == null ? "" : dayWinnerAll;
+			lbWeekWinnerAll = weekWinnerAll == null ? "" : weekWinnerAll;
+			lbDayWinnerVal = dayWinnerVal;
+			lbWeekWinnerVal = weekWinnerVal;
+			lbDayWinnerAllVal = dayWinnerAllVal;
+			lbWeekWinnerAllVal = weekWinnerAllVal;
+			renderLeaderboard();
+		});
 	}
 
 	private void renderLeaderboard()
