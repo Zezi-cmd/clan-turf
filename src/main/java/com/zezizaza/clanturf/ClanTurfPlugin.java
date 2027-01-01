@@ -305,7 +305,8 @@ public class ClanTurfPlugin extends Plugin
 	 *  all of them, so anyone who missed a login message can still read the history. */
 	private static final String[][] CHANGELOG = {
 		{"V14 - Leaderboard Fix",
-			"Fixed: the leaderboard could briefly show every player twice while you were claiming tiles and your rank changed. The rows now rebuild one at a time, so each player appears once."},
+			"Fixed: the leaderboard could briefly show every player twice while you were claiming tiles and your rank changed. The rows now rebuild one at a time, so each player appears once.",
+			"Fixed: switching to another account on the same RuneLite profile no longer copies your clan or your leaderboard tile totals onto that account. Each account now keeps its own."},
 		{"V13 - Permanent Turf",
 			"Changed: turf no longer resets every day. Claimed tiles now stay until another clan walks over them, so there's no more re-claiming the whole Grand Exchange each day.",
 			"Removed: the reset countdown, the \"Turf resets in...\" clan warnings, the tile fade-out at midnight, and the daily turf-war winner announcement, since there is no daily reset to count down to.",
@@ -375,6 +376,7 @@ public class ClanTurfPlugin extends Plugin
 	// shows the full, detailed CHANGELOG above instead. Update this alongside CHANGELOG[0] each release.
 	private static final String[] UPDATE_SUMMARY = {
 		"Fixed: the leaderboard could briefly show every player twice while you were claiming tiles.",
+		"Fixed: switching accounts no longer copies your clan or tile totals onto the other account.",
 	};
 	private static final String[] UPDATE_LINES = UPDATE_SUMMARY;
 
@@ -403,6 +405,7 @@ public class ClanTurfPlugin extends Plugin
 	private int lbDay;
 	private int lbWeek;
 	private boolean lbLoaded;
+	private String lbOwner;       // account the loaded leaderboard counters belong to
 	private String lbOptedInName; // display name currently published to the leaderboard, else null
 	private boolean lbSeeded;     // true once this session has seeded existing local totals to the server on opt-in
 
@@ -978,9 +981,9 @@ public class ClanTurfPlugin extends Plugin
 		// Keep the paint-as roster's "your clan" entry current as the clan channel loads or changes, and
 		// remember the name so it shows instantly next login instead of waiting for the channel.
 		String realClanNow = effectiveClanName();
-		if (realClanNow != null && !realClanNow.equals(config.lastClan()))
+		if (realClanNow != null && !realClanNow.equals(lastClanForAccount()))
 		{
-			configManager.setConfiguration(ConfigClanTurfStore.GROUP, "lastClan", realClanNow);
+			configManager.setConfiguration(ConfigClanTurfStore.GROUP, lastClanKey(), realClanNow);
 		}
 		if (!java.util.Objects.equals(realClanNow, lastPaintPushClan))
 		{
@@ -1332,17 +1335,52 @@ public class ClanTurfPlugin extends Plugin
 	/** Load the persisted counters once into memory, then keep them current there. */
 	private void ensureLeaderboardLoaded()
 	{
-		if (lbLoaded)
+		// RuneLite config is shared by every account on the profile, so the counters are stamped with the
+		// account that earned them. A different account logging in starts from zero instead of inheriting
+		// (and later pushing to the server) another account's totals.
+		String name = localName();
+		if (lbLoaded && (name == null || name.equalsIgnoreCase(lbOwner)))
 		{
 			return;
 		}
-		lbDaily = config.lbDailyTiles();
-		lbWeekly = config.lbWeeklyTiles();
-		lbDay = config.lbDay();
-		lbWeek = config.lbWeek();
+		String saved = configManager.getConfiguration(ConfigClanTurfStore.GROUP, "lbOwner");
+		boolean foreign = name != null && saved != null && !saved.isEmpty() && !saved.equalsIgnoreCase(name);
+		if (foreign)
+		{
+			lbDaily = 0;
+			lbWeekly = 0;
+			lbDay = utcDay();
+			lbWeek = utcWeek();
+			persistLeaderboardCounters();
+			lbSeeded = false;
+			configManager.setConfiguration(ConfigClanTurfStore.GROUP, "lbSeeded", false);
+			if (panel != null)
+			{
+				panel.bumpMineTiles(0, 0);
+			}
+		}
+		else
+		{
+			lbDaily = config.lbDailyTiles();
+			lbWeekly = config.lbWeeklyTiles();
+			lbDay = config.lbDay();
+			lbWeek = config.lbWeek();
+		}
+		if (name != null)
+		{
+			lbOwner = name;
+			configManager.setConfiguration(ConfigClanTurfStore.GROUP, "lbOwner", name);
+		}
+		else
+		{
+			lbOwner = saved;
+		}
 		// Persisted so the one-time opt-in seed stays "done" across logins. Was session-only, which re-seeded the
 		// server (an additive leaderboardAdd) on every login and doubled the total each session.
-		lbSeeded = Boolean.parseBoolean(configManager.getConfiguration(ConfigClanTurfStore.GROUP, "lbSeeded"));
+		if (!foreign)
+		{
+			lbSeeded = Boolean.parseBoolean(configManager.getConfiguration(ConfigClanTurfStore.GROUP, "lbSeeded"));
+		}
 		lbLoaded = true;
 		rollLeaderboardPeriods();
 	}
@@ -1766,7 +1804,7 @@ public class ClanTurfPlugin extends Plugin
 		String real = effectiveClanName();
 		if (real == null || real.isEmpty())
 		{
-			real = config.lastClan(); // show your clan right away, before the channel finishes loading
+			real = lastClanForAccount(); // show your clan right away, before the channel finishes loading
 		}
 		List<String> roster = new ArrayList<>();
 		if (real != null && !real.isEmpty())
@@ -1898,8 +1936,33 @@ public class ClanTurfPlugin extends Plugin
 		// saw them in. The live channel takes over the instant it loads, so a clan change still updates
 		// within a tick. Only a player we have never seen in any clan (no saved name) is treated as
 		// clan-less and shown the hint.
-		String last = config.lastClan();
-		return (last == null || last.trim().isEmpty()) ? null : last;
+		return lastClanForAccount();
+	}
+
+	/** The logged-in account's display name, or null at the login screen. */
+	private String localName()
+	{
+		Player p = client.getLocalPlayer();
+		return p == null ? null : p.getName();
+	}
+
+	/** Config key for this account's remembered clan. Config is shared by every account on the profile, so an
+	 *  alt with no clan must not inherit the main's clan (and be stamped into it). */
+	private String lastClanKey()
+	{
+		String n = localName();
+		return n == null ? null : "lastClan_" + n.replace('\u00A0', ' ').toLowerCase(java.util.Locale.ROOT);
+	}
+
+	private String lastClanForAccount()
+	{
+		String key = lastClanKey();
+		if (key == null)
+		{
+			return null;
+		}
+		String v = configManager.getConfiguration(ConfigClanTurfStore.GROUP, key);
+		return (v == null || v.trim().isEmpty()) ? null : v;
 	}
 
 	/** True once we're confident the player really is clan-less: the clan channel has had time to load
